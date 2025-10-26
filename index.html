@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gamified To-Do App - Line Graph</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 0; padding: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: linear-gradient(-45deg, #ff9a9e, #fad0c4, #fbc2eb, #a18cd1);
+    background-size: 400% 400%;
+    animation: gradientBG 15s ease infinite;
+  }
+  @keyframes gradientBG {
+    0% {background-position: 0% 50%;}
+    50% {background-position: 100% 50%;}
+    100% {background-position: 0% 50%;}
+  }
+  .todo-container {
+    background: rgba(255,255,255,0.95);
+    margin-top: 20px;
+    padding: 30px;
+    border-radius: 20px;
+    width: 450px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    position: relative;
+    text-align: center;
+  }
+  h1 {margin-bottom: 10px; color: #333;}
+  #points {position: absolute; top: 15px; right: 20px; font-size: 18px; font-weight: bold; color: #2c7;}
+  input[type="text"], select {
+    padding: 10px; margin: 5px 0; width: 100%; border-radius: 10px; border: 1px solid #ccc; font-size: 16px;
+  }
+  button.add-btn, button.voice-btn {
+    padding: 10px 15px; margin: 5px; border: none; border-radius: 10px;
+    background: #6a11cb; color: white; font-size: 16px; cursor: pointer; transition: 0.3s;
+  }
+  button.add-btn:hover, button.voice-btn:hover { background: #2575fc; }
+  ul {list-style: none; padding: 0; margin-top: 20px;}
+  li {
+    background: #fff; margin: 10px 0; padding: 10px; border-radius: 10px;
+    display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1); flex-wrap: wrap;
+  }
+  .priority-low { border-left: 5px solid green; }
+  .priority-medium { border-left: 5px solid orange; }
+  .priority-high { border-left: 5px solid red; }
+  .task-buttons button { margin-left:5px; padding:5px 10px; border-radius:8px; border:none; cursor:pointer; font-weight:bold; }
+  .completed { background-color: #4CAF50; color: white; }
+  .notdone { background-color: #f44336; color: white; }
+  .notcompleted { background-color: #ff9800; color: white; }
+  #graphContainer {width: 90%; max-width: 600px; margin-top: 30px; background: #fff; padding: 20px; border-radius: 20px;}
+  #chocolateShower {position: fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:9999;}
+  .choco {position:absolute; width:20px; height:20px; background:brown; border-radius:50%; animation:fall linear infinite;}
+  @keyframes fall {0% {transform:translateY(-30px)} 100% {transform:translateY(100vh)}}
+</style>
+</head>
+<body>
+
+<div class="todo-container">
+  <h1>Gamified To-Do App</h1>
+  <div id="points">Points: 0</div>
+  <input type="text" id="taskInput" placeholder="Enter your task">
+  <select id="prioritySelect">
+    <option value="low">Low Priority</option>
+    <option value="medium">Medium Priority</option>
+    <option value="high">High Priority</option>
+  </select>
+  <button class="add-btn" onclick="addTask()">Add Task</button>
+  <button class="voice-btn" onclick="voiceAdd()">🎤 Speak Task</button>
+  <ul id="taskList"></ul>
+</div>
+
+<div id="graphContainer">
+  <canvas id="progressChart"></canvas>
+</div>
+
+<div id="chocolateShower"></div>
+
+<script>
+let points = 0;
+let completedTasks = 0;
+let taskCount = 0;
+const pointsDisplay = document.getElementById('points');
+const taskProgress = []; // store each task status: 10 if completed, 0 if not
+
+function updatePoints() {
+  pointsDisplay.textContent = `Points: ${points}`;
+  if(points >= 100){ chocolateShower(); points = 0; updatePoints(); }
+}
+
+function addTask(taskText=null) {
+  const taskInput = document.getElementById('taskInput');
+  const prioritySelect = document.getElementById('prioritySelect');
+  const taskList = document.getElementById('taskList');
+  const taskValue = taskText || taskInput.value.trim();
+  if(!taskValue) return alert('Enter a task!');
+
+  taskCount++;
+  const li = document.createElement('li');
+  li.classList.add(`priority-${prioritySelect.value}`);
+
+  const taskSpan = document.createElement('span');
+  taskSpan.textContent = taskValue;
+
+  const btnContainer = document.createElement('div');
+  btnContainer.classList.add('task-buttons');
+
+  const completedBtn = document.createElement('button');
+  completedBtn.textContent = '✅ Completed'; completedBtn.classList.add('completed');
+  completedBtn.onclick = () => {
+    if(!li.dataset.done){
+      points += 10; completedTasks++; taskProgress.push(10);
+      li.dataset.done = 'true';
+      taskSpan.textContent = `${taskValue} ✅`;
+      updatePoints(); updateChart();
+    }
+  };
+
+  const notDoneBtn = document.createElement('button');
+  notDoneBtn.textContent = '❌ Not Done'; notDoneBtn.classList.add('notdone');
+  notDoneBtn.onclick = () => { li.dataset.done = 'false'; taskSpan.textContent = `${taskValue} ❌`; taskProgress.push(0); updateChart(); };
+
+  const notCompletedBtn = document.createElement('button');
+  notCompletedBtn.textContent = 'Not Completed'; notCompletedBtn.classList.add('notcompleted');
+  notCompletedBtn.onclick = () => { li.dataset.done = 'false'; taskSpan.textContent = `${taskValue} ⏳`; taskProgress.push(0); updateChart(); };
+
+  btnContainer.appendChild(completedBtn);
+  btnContainer.appendChild(notCompletedBtn);
+  btnContainer.appendChild(notDoneBtn);
+
+  li.appendChild(taskSpan);
+  li.appendChild(btnContainer);
+  taskList.appendChild(li);
+  taskInput.value='';
+}
+
+function voiceAdd() {
+  const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+  recognition.lang='en-US';
+  recognition.start();
+  recognition.onresult = (event) => { addTask(event.results[0][0].transcript); };
+  recognition.onerror = (event) => { alert('Voice error: '+event.error); };
+}
+
+function chocolateShower() {
+  const shower = document.getElementById('chocolateShower');
+  for(let i=0;i<100;i++){
+    const choco = document.createElement('div');
+    choco.classList.add('choco');
+    choco.style.left = Math.random()*window.innerWidth + 'px';
+    choco.style.animationDuration = 3+Math.random()*3+'s';
+    shower.appendChild(choco);
+    setTimeout(()=> choco.remove(),6000);
+  }
+}
+
+// Line chart
+const ctx = document.getElementById('progressChart').getContext('2d');
+const chart = new Chart(ctx,{
+  type:'line',
+  data:{labels:[], datasets:[{label:'Task Points', data:[], borderColor:'#4CAF50', backgroundColor:'rgba(76,175,80,0.2)', fill:true}]},
+  options:{responsive:true, scales:{y:{beginAtZero:true, precision:0}}}
+});
+
+function updateChart(){
+  chart.data.labels = taskProgress.map((_,i)=>`Task ${i+1}`);
+  chart.data.datasets[0].data = taskProgress;
+  chart.update();
+}
+</script>
+</body>
+</html>
+
+
+
